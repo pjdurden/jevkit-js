@@ -8,8 +8,9 @@ export type Json = null | boolean | number | string | Json[] | { [k: string]: Js
  * Sort keys by Unicode code point.
  *
  * `Array.prototype.sort` on strings compares UTF-16 code units, which orders
- * astral-plane characters wrongly relative to the code-point order RFC 8785
- * requires. Comparing the code-point arrays directly fixes that.
+ * astral-plane characters differently. RFC 8785 asks for code units, but this
+ * format is defined on code points, which is what the Python implementation
+ * sorts by; see docs/specs/record-format-v1.md.
  */
 function compareCodePoints(a: string, b: string): number {
   const ca = Array.from(a).map((c) => c.codePointAt(0)!);
@@ -23,7 +24,12 @@ function compareCodePoints(a: string, b: string): number {
   return ca.length - cb.length;
 }
 
-function serialize(value: unknown): string {
+function serialize(input: unknown): string {
+  // Honour toJSON as JSON.stringify does. Without it every Date would
+  // canonicalize to {} and requests with different dates would share a digest.
+  const toJSON = (input as { toJSON?: unknown } | null | undefined)?.toJSON;
+  const value: unknown = typeof toJSON === "function" ? toJSON.call(input, "") : input;
+
   if (value === null) return "null";
 
   const type = typeof value;
@@ -58,7 +64,7 @@ function serialize(value: unknown): string {
   throw new TypeError(`cannot canonicalize value of type ${type}`);
 }
 
-/** Serialize to RFC 8785 canonical form. */
+/** Serialize to canonical JSON, following RFC 8785 except for the key order above. */
 export function canonicalJson(value: unknown): string {
   return serialize(value);
 }

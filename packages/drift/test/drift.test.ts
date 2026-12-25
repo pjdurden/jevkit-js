@@ -1,5 +1,9 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { Record as JevlRecord } from "jevkit-core";
+import { Record as JevlRecord, writeRecords } from "jevkit-core";
+import { main } from "../src/cli.js";
 import { compareRecords, compareSets, replay, totalVariation } from "../src/index.js";
 
 const QUESTIONS = { team: { type: "choice", instructions: "Which team" } };
@@ -109,4 +113,12 @@ it("replay carries labels and calls through", async () => {
   expect(out[0]!.label).toEqual({ team: "billing" });
   expect(out[0]!.tags).toContain("routing");
   expect(out[0]!.requestId).toBe(baseline[0]!.requestId);
+});
+
+it("CLI refuses a gate that is not a number", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "jevkit-")), "a.jevl");
+  writeRecords(path, [rec("m", "a", { a: 1 })]);
+  expect(main([path, path])).toBe(0);
+  expect(main([path, path, "--max-flips", "none"])).toBe(2);
+  expect(main([path, path, "--max-shift"])).toBe(2);
 });

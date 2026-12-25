@@ -1,5 +1,9 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it } from "vitest";
-import { Record as JevlRecord } from "jevkit-core";
+import { Record as JevlRecord, writeRecords } from "jevkit-core";
+import { main } from "../src/cli.js";
 import {
   Observation, brierScore, calibrate, expectedCalibrationError, logLoss,
   maximumCalibrationError, observationsFromRecords, recommendForAccuracy,
@@ -148,4 +152,39 @@ it("useConfidence selects the other quantity", () => {
     label: { q: "a" } });
   const [obs] = observationsFromRecords([labeled], { useConfidence: true });
   expect(obs!.probability).toBeCloseTo(0.6, 10);
+});
+
+it("puts every edge in the bin it opens", () => {
+  for (const nBins of [3, 10, 20, 100]) {
+    const observations = Array.from({ length: nBins + 1 }, (_, i) =>
+      new Observation({ probability: i / nBins, correct: true }));
+    for (const b of calibrate(observations, nBins).bins) {
+      for (const o of b.observations) {
+        expect(o.probability).toBeGreaterThanOrEqual(b.lower);
+        expect(o.probability < b.upper || b.upper === 1).toBe(true);
+      }
+    }
+  }
+});
+
+it("CLI refuses options that would switch a gate off", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "jevkit-")), "a.jevl");
+  writeRecords(path, [new JevlRecord({
+    model: "m", state: "s", questions: {}, label: { q: true },
+    answers: { q: { type: "noul", noul: 0.6 } },
+  })]);
+  expect(main([path, "--max-ece", "0.1"])).toBe(1);
+  for (const argv of [["--max-ece", "O.1"], ["--max-ece"], ["--bins", "0"], ["--bins", "2.5"],
+                      ["--target-accuracy", "90"], ["--min-coverage", "-1"]]) {
+    expect(main([path, ...argv]), argv.join(" ")).toBe(2);
+  }
+});
+
+it("CLI reports an unusable answer as a usage error", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "jevkit-")), "a.jevl");
+  writeRecords(path, [new JevlRecord({
+    model: "m", state: "s", questions: {}, label: { q: true },
+    answers: { q: { type: "noul", noul: 7 } },
+  })]);
+  expect(main([path])).toBe(2);
 });

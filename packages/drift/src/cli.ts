@@ -47,6 +47,17 @@ export function main(argv: string[] = process.argv.slice(2)): number {
     }
   }
 
+  for (const [flag, value] of Object.entries({
+    "--max-flips": maxFlips,
+    "--max-shift": maxShift,
+  })) {
+    // NaN compares false with everything, so a typo would switch the gate off.
+    if (value !== null && Number.isNaN(value)) {
+      console.error(`jevkit-drift: ${flag} expects a number`);
+      return EXIT_USAGE;
+    }
+  }
+
   if (files.length !== 2) { console.error(USAGE); return EXIT_USAGE; }
 
   let before, after;

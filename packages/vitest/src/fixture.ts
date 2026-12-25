@@ -14,7 +14,7 @@ import { Cassette, type Mode, type SystemOneCallable } from "./cassette.js";
 /**
  * Mode from the environment, so CI and local runs differ without code changes.
  *
- * `JEV_RERECORD=1` replaces every recording, `JEV_RECORD=1` records only what
+ * `JEV_RERECORD=1` records everything again, `JEV_RECORD=1` records only what
  * is missing, and the default replays and fails on a miss.
  */
 export function modeFromEnv(env: NodeJS.ProcessEnv = process.env): Mode {
@@ -37,7 +37,8 @@ export interface CassetteForOptions {
  * const cassette = cassetteFor("routes billing questions", { systemOne });
  * ```
  *
- * The name is slugified so one test's recordings never collide with another's.
+ * The name is slugified: every character outside `A-Za-z0-9-_.` becomes `_`.
+ * Names that slugify alike share one cassette.
  */
 export function cassetteFor(name: string, options: CassetteForOptions = {}): Cassette {
   const dir = options.dir ?? join(process.cwd(), "test", "cassettes");

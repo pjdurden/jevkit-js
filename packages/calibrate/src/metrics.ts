@@ -88,7 +88,10 @@ export function reliabilityBins(observations: Observation[], nBins = 10): Bin[] 
   for (let i = 0; i < nBins; i++) bins.push(new Bin(i / nBins, (i + 1) / nBins));
   for (const obs of observations) {
     // The top bin is closed so a probability of exactly 1 lands in it.
-    const index = Math.min(Math.floor(obs.probability * nBins), nBins - 1);
+    let index = Math.min(Math.floor(obs.probability * nBins), nBins - 1);
+    // Rounding can miss by one: 0.29 * 100 is 28.999999999999996.
+    if (index + 1 < nBins && obs.probability >= bins[index + 1]!.lower) index++;
+    else if (obs.probability < bins[index]!.lower) index--;
     bins[index]!.observations.push(obs);
   }
   return bins;

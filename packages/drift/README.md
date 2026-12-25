@@ -31,7 +31,7 @@ import { compareSets, replay } from "jevkit-drift";
 
 const baseline = readRecords("golden.jevl");
 const candidate = await replay(baseline, (s, q) =>
-  client.systemOne(s, q, { model: "jev-1.14.0" }),
+  client.systemOne({ state: s, questions: q, model: "jev-1.14.0" }),
 );
 writeRecords("candidate.jevl", candidate);
 
@@ -56,10 +56,10 @@ Exit codes: `0` within tolerance, `1` drifted, `2` bad usage.
 
 ## How records are paired
 
-On `request_id`, the digest of state plus questions with the model deliberately
+On `requestId`, the digest of state plus questions with the model deliberately
 excluded. That is the whole reason the record format keeps two digests: the full
 `id` changes when the model changes, so it cannot pair a baseline with its
-replay, while `request_id` can.
+replay, while `requestId` can.
 
 Change the state or a question and the records stop pairing, which is correct.
 They are no longer the same request, and comparing them would be meaningless.

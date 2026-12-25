@@ -50,3 +50,10 @@ describe("digests", () => {
     expect(recordId("m", "a", q)).not.toBe(recordId("m", "b", q));
   });
 });
+
+describe("values with toJSON", () => {
+  it("does not give every Date the same digest", () => {
+    expect(canonicalJson({ at: new Date(0) })).toBe('{"at":"1970-01-01T00:00:00.000Z"}');
+    expect(digest(new Date(0))).not.toBe(digest(new Date(1)));
+  });
+});

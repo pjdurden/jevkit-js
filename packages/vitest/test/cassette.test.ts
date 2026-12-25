@@ -181,3 +181,61 @@ it("orders probabilities by mass in the description", () => {
   const out = describeAnswer("team", CHOICE);
   expect(out.indexOf("billing=")).toBeLessThan(out.indexOf("technical="));
 });
+
+class Choice {
+  constructor(readonly instructions: string) {}
+}
+
+it("question objects match the literal form", async () => {
+  const path = tmp();
+  const asObject = { team: new Choice("Which team handles this") };
+  await new Cassette(path, { systemOne: client([]), mode: "auto" }).systemOne(STATE, asObject);
+  const cassette = new Cassette(path);
+  expect(cassette.contains(STATE, asObject)).toBe(true);
+  expect(cassette.contains(STATE, QUESTIONS)).toBe(true);
+});
+
+it("requests that differ only by a Date are different requests", async () => {
+  const path = tmp();
+  await new Cassette(path, { systemOne: client([]), mode: "auto" })
+    .systemOne({ at: new Date(0) }, QUESTIONS);
+  const cassette = new Cassette(path);
+  expect(cassette.contains({ at: new Date(0) }, QUESTIONS)).toBe(true);
+  expect(cassette.contains({ at: new Date(1) }, QUESTIONS)).toBe(false);
+});
+
+it("records the request as it was sent", async () => {
+  const path = tmp();
+  const systemOne = (state: unknown) => {
+    (state as string[]).push("changed by the client");
+    return LIVE;
+  };
+  await new Cassette(path, { systemOne, mode: "auto" }).systemOne([STATE], QUESTIONS);
+  expect(new Cassette(path).contains([STATE], QUESTIONS)).toBe(true);
+});
+
+it("editing a replayed answer does not change the next replay", async () => {
+  const path = tmp();
+  await new Cassette(path, { systemOne: client([]), mode: "auto" }).systemOne(STATE, QUESTIONS);
+  const cassette = new Cassette(path);
+  const first = (await cassette.systemOne(STATE, QUESTIONS)) as typeof LIVE;
+  first.answers.team.probabilities.billing = 0;
+  const second = (await cassette.systemOne(STATE, QUESTIONS)) as typeof LIVE;
+  expect(second.answers.team.probabilities.billing).toBe(0.9);
+});
+
+it("creates the cassette directory and does not call a fresh recording unplayed", async () => {
+  const path = join(mkdtempSync(join(tmpdir(), "jevkit-")), "new", "c.jevl");
+  const cassette = new Cassette(path, { systemOne: client([]), mode: "record" });
+  await cassette.systemOne(STATE, QUESTIONS);
+  expect(existsSync(path)).toBe(true);
+  expect(cassette.unplayed).toEqual([]);
+});
+
+it("refuses assets rather than ignoring them", async () => {
+  for (const mode of ["replay", "auto", "record"] as const) {
+    const cassette = new Cassette(tmp(), { systemOne: client([]), mode });
+    await expect(cassette.systemOne(STATE, QUESTIONS, { assets: { "<a>": "image" } }))
+      .rejects.toThrow("assets");
+  }
+});

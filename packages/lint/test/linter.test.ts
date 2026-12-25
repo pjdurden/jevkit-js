@@ -1,4 +1,8 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { main } from "../src/cli.js";
 import { lint } from "../src/linter.js";
 
 const counting = { q: { type: "noul", instructions: "How many items are there" } };
@@ -50,4 +54,14 @@ it("is JSON serializable", () => {
 
 it("is iterable", () => {
   expect([...lint(counting)].length).toBeGreaterThan(0);
+});
+
+it("CLI treats an unknown rule code as an error, not a pass", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "jevkit-")), "a.json");
+  writeFileSync(path, JSON.stringify({ questions: counting }));
+  expect(main([path, "--select", "JEV001,JEV01"])).toBe(2);
+  expect(main([path, "--ignore", "JEV01"])).toBe(2);
+  expect(main([path, "--select"])).toBe(2);
+  expect(main([path, "--select", "JEV002, JEV001"])).toBe(1);
+  expect(main([path, "--ignore", "JEV002, JEV001"])).toBe(0);
 });

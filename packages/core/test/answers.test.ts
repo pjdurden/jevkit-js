@@ -65,3 +65,15 @@ it("raises on an unrecognisable answer", () => {
 it("maps every question", () => {
   expect(Object.keys(parseAnswers({ a: CHOICE, b: NOUL })).sort()).toEqual(["a", "b"]);
 });
+
+it("a missing label is not level 0", () => {
+  const a = parseAnswer("q", { type: "score", score: 0, probabilities: { "0": 1 } });
+  expect(a.isCorrect(0)).toBe(true);
+  expect(a.isCorrect("0")).toBe(true);
+  for (const label of [null, "", " "]) expect(a.isCorrect(label)).toBe(false);
+});
+
+it("an unoffered label named after an Object method has no probability", () => {
+  expect(parseAnswer("q", CHOICE).probabilityOf("constructor")).toBe(0);
+  expect(parseAnswers({ q: CHOICE })["constructor"] === undefined).toBe(true);
+});

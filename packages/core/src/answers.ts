@@ -23,6 +23,12 @@ export type AnswerType = "choice" | "score" | "noul";
 
 type Raw = { [key: string]: unknown };
 
+/** `Number()`, except that null and blank strings are not level 0. */
+function toNumber(value: unknown): number {
+  if (value === null || (typeof value === "string" && !value.trim())) return NaN;
+  return Number(value);
+}
+
 export class Answer {
   constructor(
     readonly id: string,
@@ -40,10 +46,11 @@ export class Answer {
   get probabilities(): Record<string, number> {
     if (this.type === "noul") {
       const p = Number(this.raw["noul"] ?? 0);
-      return { true: p, false: 1 - p };
+      return Object.assign(Object.create(null), { true: p, false: 1 - p });
     }
     const probs = (this.raw["probabilities"] ?? {}) as Record<string, unknown>;
-    const out: Record<string, number> = {};
+    // No prototype, so looking up "constructor" finds nothing.
+    const out: Record<string, number> = Object.create(null);
     for (const [k, v] of Object.entries(probs)) out[String(k)] = Number(v);
     return out;
   }
@@ -110,8 +117,8 @@ export class Answer {
     const predicted = this.predicted(noulThreshold);
     if (this.type === "noul") return Boolean(predicted) === Boolean(label);
     if (this.type === "score") {
-      const a = Number(predicted);
-      const b = Number(label);
+      const a = toNumber(predicted);
+      const b = toNumber(label);
       if (!Number.isNaN(a) && !Number.isNaN(b)) return a === b;
       return predicted === label;
     }
@@ -147,7 +154,7 @@ export function parseAnswer(qid: string, raw: unknown): Answer {
 }
 
 export function parseAnswers(answers: Record<string, unknown>): Record<string, Answer> {
-  const out: Record<string, Answer> = {};
+  const out: Record<string, Answer> = Object.create(null);
   for (const [qid, raw] of Object.entries(answers)) out[qid] = parseAnswer(qid, raw);
   return out;
 }

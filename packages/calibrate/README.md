@@ -11,23 +11,23 @@ can do for you, and turns the result into a threshold you can defend.
 > Unofficial and unaffiliated with TypeSafe.
 
 ```bash
-pip install jevkit-calibrate
+npm install jevkit-calibrate
 ```
 
-Pure standard library. No numpy, no pandas, no plotting stack. A calibration
+No dependencies beyond `jevkit-core`. A calibration
 check that needs a build toolchain is a calibration check that does not get run.
 
 ## Measure
 
-```python
-from jevkit_core import read_records
-from jevkit_calibrate import calibrate, observations_from_records
+```ts
+import { readRecords } from "jevkit-core";
+import { calibrate, observationsFromRecords } from "jevkit-calibrate";
 
-observations = observations_from_records(read_records("labeled.jevl"))
-report = calibrate(observations)
+const observations = observationsFromRecords(readRecords("labeled.jevl"));
+const report = calibrate(observations);
 
-print(report.summary())
-print(report.diagram())
+console.log(report.summary());
+console.log(report.diagram());
 ```
 
 ```
@@ -52,30 +52,32 @@ perfectly calibrated.
 TypeSafe's confidence page recommends three bands and says where you draw them
 depends on your data. This draws them from the data.
 
-```python
-from jevkit_calibrate import recommend_for_accuracy
+```ts
+import { recommendForAccuracy } from "jevkit-calibrate";
 
-point = recommend_for_accuracy(observations, target_accuracy=0.95)
-if point is None:
-    print("no threshold reaches 95% on this data")
-else:
-    print(f"threshold {point.threshold:.2f}: "
-          f"covers {point.coverage:.1%} at {point.accuracy:.1%}, "
-          f"{point.errors} wrong answers acted on")
+const point = recommendForAccuracy(observations, 0.95);
+if (point === null) {
+  console.log("no threshold reaches 95% on this data");
+} else {
+  console.log(
+    `threshold ${point.threshold.toFixed(2)}: covers ${(point.coverage * 100).toFixed(1)}% ` +
+    `at ${(point.accuracy * 100).toFixed(1)}%, ${point.errors} wrong answers acted on`,
+  );
+}
 ```
 
-`None` is a real answer, not a failure. It means this question cannot be
+`null` is a real answer, not a failure. It means this question cannot be
 automated at that bar, and the honest move is to change the question rather
 than lower the threshold.
 
 ## CLI
 
 ```bash
-jevkit-calibrate labeled.jevl
-jevkit-calibrate labeled.jevl --target-accuracy 0.95
-jevkit-calibrate labeled.jevl --min-coverage 0.80
-jevkit-calibrate labeled.jevl --max-ece 0.05     # CI gate
-jevkit-calibrate labeled.jevl --format json
+npx jevkit-calibrate labeled.jevl
+npx jevkit-calibrate labeled.jevl --target-accuracy 0.95
+npx jevkit-calibrate labeled.jevl --min-coverage 0.80
+npx jevkit-calibrate labeled.jevl --max-ece 0.05     # CI gate
+npx jevkit-calibrate labeled.jevl --format json
 ```
 
 ## Which quantity gets calibrated

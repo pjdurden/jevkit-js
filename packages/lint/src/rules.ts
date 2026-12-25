@@ -216,8 +216,10 @@ const checkIndirection = (ctx: LintContext): Diagnostic[] =>
 
 // -- JEV007 Noul polarity ---------------------------------------------------
 
-const FALSEY = ["no", "false", "absent", "none", "negative", "not present", "does not", "fails"];
-const TRUTHY = ["yes", "true", "present", "positive", "does", "passes"];
+// Whole words only: "no" must not match "notes" or "know", and the "does" in
+// "does not" is not a yes.
+const FALSEY = /\b(?:no|false|absent|none|negative|not present|does not|fails)\b/;
+const TRUTHY = /\b(?:yes|true|(?<!not )present|positive|does(?! not)|passes)\b/;
 
 const checkNoulPolarity = (ctx: LintContext): Diagnostic[] =>
   ctx.questions.flatMap((q) => {
@@ -227,8 +229,7 @@ const checkNoulPolarity = (ctx: LintContext): Diagnostic[] =>
     const trueSide = String(crit["true"] ?? "").toLowerCase();
     const falseSide = String(crit["false"] ?? "").toLowerCase();
     if (!trueSide && !falseSide) return [];
-    const inverted =
-      FALSEY.some((t) => trueSide.includes(t)) && TRUTHY.some((t) => falseSide.includes(t));
+    const inverted = FALSEY.test(trueSide) && TRUTHY.test(falseSide);
     return inverted
       ? [new Diagnostic({
           code: "JEV007", severity: "error", questionId: q.id,

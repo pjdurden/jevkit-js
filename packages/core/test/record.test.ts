@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
-  FORMAT_VERSION, Record, RecordFormatError, loadCassette, parseRecords, readRecords,
+  FORMAT_VERSION, Record, RecordFormatError, appendRecord, loadCassette, parseRecords, readRecords,
   writeRecords,
 } from "../src/record.js";
 
@@ -84,4 +84,30 @@ describe("Record", () => {
     expect(a.id).not.toBe(b.id);
     expect(a.requestId).toBe(b.requestId);
   });
+});
+
+it("append repairs a missing final newline", () => {
+  const path = join(tmp(), "a.jevl");
+  writeFileSync(path, JSON.stringify(make("a").toJSON()));
+  appendRecord(path, make("b"));
+  appendRecord(path, make("c"));
+  expect(readRecords(path).map((r) => r.model)).toEqual(["a", "b", "c"]);
+});
+
+it("append creates the file", () => {
+  const path = join(tmp(), "a.jevl");
+  appendRecord(path, make("a"));
+  expect(readRecords(path)).toHaveLength(1);
+});
+
+it("keeps unknown keys that share a name with an Object method", () => {
+  const raw = { ...make().toJSON(), constructor: "kept" };
+  expect(JSON.stringify(Record.fromJSON(raw).toJSON())).toContain('"constructor":"kept"');
+});
+
+it.each([
+  { v: 0 }, { answers: [] }, { answers: null }, { label: ["billing"] },
+  { request: { state: "s", questions: [] } },
+])("rejects a malformed record", (overrides) => {
+  expect(() => Record.fromJSON({ ...make().toJSON(), ...overrides })).toThrow(RecordFormatError);
 });

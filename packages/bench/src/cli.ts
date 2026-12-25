@@ -56,6 +56,19 @@ export function main(argv: string[] = process.argv.slice(2)): number {
     }
   }
 
+  for (const [flag, value] of Object.entries({
+    "--price-per-mtok": pricePerMtok,
+    "--min-accuracy": minAccuracy,
+    "--max-regressions": maxRegressions,
+    "--show-failures": showFailures,
+  })) {
+    // NaN compares false with everything, so a typo would switch the gate off.
+    if (value !== null && Number.isNaN(value)) {
+      console.error(`jevkit-bench: ${flag} expects a number`);
+      return EXIT_USAGE;
+    }
+  }
+
   if (files.length !== 1) { console.error(USAGE); return EXIT_USAGE; }
   if (maxRegressions !== null && !baselinePath) {
     console.error("jevkit-bench: --max-regressions needs --baseline");

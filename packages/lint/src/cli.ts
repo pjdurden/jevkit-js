@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { RecordFormatError, parseRecords } from "jevkit-core";
 
 import { lint } from "./linter.js";
-import { RULES } from "./rules.js";
+import { RULES, allCodes } from "./rules.js";
 
 export const EXIT_OK = 0;
 export const EXIT_FINDINGS = 1;
@@ -58,6 +58,10 @@ function printRules(): void {
   }
 }
 
+function splitCodes(value: string | undefined): string[] {
+  return (value ?? "").split(",").map((c) => c.trim().toUpperCase()).filter(Boolean);
+}
+
 export function main(argv: string[] = process.argv.slice(2)): number {
   const files: string[] = [];
   let select: string[] | undefined;
@@ -69,8 +73,8 @@ export function main(argv: string[] = process.argv.slice(2)): number {
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i]!;
     switch (arg) {
-      case "--select": select = argv[++i]?.split(","); break;
-      case "--ignore": ignore = argv[++i]?.split(","); break;
+      case "--select": select = splitCodes(argv[++i]); break;
+      case "--ignore": ignore = splitCodes(argv[++i]); break;
       case "--format": {
         const v = argv[++i];
         if (v !== "text" && v !== "json") {
@@ -98,6 +102,21 @@ export function main(argv: string[] = process.argv.slice(2)): number {
           return EXIT_USAGE;
         }
         files.push(arg);
+    }
+  }
+
+  // A typo in --select would otherwise run no rules and pass.
+  for (const [flag, codes] of [["--select", select], ["--ignore", ignore]] as const) {
+    if (!codes) continue;
+    const unknown = codes.filter((c) => !allCodes().includes(c));
+    if (unknown.length || !codes.length) {
+      console.error(
+        `jevkit-lint: ${flag}: ` +
+        (unknown.length
+          ? `unknown rule code(s): ${unknown.join(", ")} (see --list-rules)`
+          : "no rule codes given"),
+      );
+      return EXIT_USAGE;
     }
   }
 

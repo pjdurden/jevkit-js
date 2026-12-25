@@ -1,5 +1,9 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect, it } from "vitest";
-import { Record as JevlRecord } from "jevkit-core";
+import { Record as JevlRecord, writeRecords } from "jevkit-core";
+import { main } from "../src/cli.js";
 import { compareSuites, scoreRecords } from "../src/index.js";
 
 function rec(choice: string, label: string, opts: {
@@ -85,4 +89,23 @@ it("reports zero on an empty suite rather than dividing by zero", () => {
   const suite = scoreRecords([]);
   expect(suite.accuracy).toBe(0);
   expect(suite.costPerQuestion).toBe(0);
+});
+
+it("CLI refuses a gate that is not a number", () => {
+  const path = join(mkdtempSync(join(tmpdir(), "jevkit-")), "a.jevl");
+  writeRecords(path, [rec("a", "b")]);
+  expect(main([path, "--min-accuracy", "0.9"])).toBe(1);
+  for (const bad of ["O.9", undefined]) {
+    expect(main([path, "--min-accuracy", ...(bad ? [bad] : [])])).toBe(2);
+  }
+});
+
+it("counts labels without an answer", () => {
+  const suite = scoreRecords([new JevlRecord({
+    model: "m", state: "s", questions: {},
+    answers: { a: { type: "noul", noul: 0.9 } }, label: { a: true, b: true },
+  })]);
+  expect([suite.count, suite.unanswered]).toEqual([1, 1]);
+  expect(suite.summary()).toContain("1 labeled but unanswered");
+  expect(suite.toJSON().unanswered).toBe(1);
 });

@@ -34,6 +34,7 @@ export class SuiteResult {
   outputTokens = 0;
   records = 0;
   unlabeled = 0;
+  unanswered = 0;
   models = new Set<string>();
 
   constructor(readonly pricePerMtok = PRICE_PER_MTOK) {}
@@ -100,7 +101,8 @@ export class SuiteResult {
     const lines = [
       `records:   ${this.records}` +
         (this.unlabeled ? ` (${this.unlabeled} unlabeled, skipped)` : ""),
-      `scored:    ${this.count} question(s)`,
+      `scored:    ${this.count} question(s)` +
+        (this.unanswered ? ` (${this.unanswered} labeled but unanswered, skipped)` : ""),
       `model(s):  ${[...this.models].sort().join(", ") || "?"}`,
       `accuracy:  ${this.accuracy.toFixed(4)}  (${this.correct}/${this.count})`,
       `tokens:    ${this.inputTokens.toLocaleString("en-US")} in, ` +
@@ -131,6 +133,7 @@ export class SuiteResult {
     return {
       records: this.records,
       unlabeled: this.unlabeled,
+      unanswered: this.unanswered,
       scored: this.count,
       models: [...this.models].sort(),
       accuracy: this.accuracy,
@@ -154,7 +157,8 @@ export interface ScoreOptions {
  *
  * Records with no `label` are counted and skipped rather than silently dropped,
  * so a suite that quietly lost its labels shows up in the summary instead of
- * producing a suspiciously perfect score over three records.
+ * producing a suspiciously perfect score over three records. Labels whose
+ * question has no answer are counted as `unanswered` for the same reason.
  */
 export function scoreRecords(
   records: Iterable<JevlRecord>,
@@ -179,7 +183,10 @@ export function scoreRecords(
     for (const [qid, label] of Object.entries(record.label)) {
       if (wanted && !wanted.has(qid)) continue;
       const answer = answers[qid];
-      if (!answer) continue;
+      if (!answer) {
+        suite.unanswered += 1;
+        continue;
+      }
       suite.results.push({
         requestId: record.requestId,
         questionId: qid,

@@ -4,7 +4,7 @@ Tooling for building on [TypeSafe](https://typesafe.ai)'s Jev, the first System
 One model. Jev returns typed answers and calibrated probabilities instead of
 generated text; jevkit is the ring of tools around that.
 
-This package installs nothing of its own. It is a convenience umbrella that
+This package contains no code of its own. It is a convenience umbrella that
 pulls in the whole set:
 
 ```bash

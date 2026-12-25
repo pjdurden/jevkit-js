@@ -11,9 +11,12 @@
  * you can replay against the next model version.
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 
-import { Record as JevlRecord, appendRecord, readRecords, recordId } from "jevkit-core";
+import {
+  Record as JevlRecord, appendRecord, canonicalJson, normalizeQuestion, readRecords, recordId,
+} from "jevkit-core";
 
 export type Mode = "replay" | "record" | "auto" | "passthrough";
 
@@ -33,10 +36,38 @@ export type SystemOneCallable = (
   options?: Record<string, unknown>,
 ) => Promise<unknown> | unknown;
 
-function plain(value: unknown): unknown {
-  if (value === null || value === undefined || typeof value !== "object") return value;
-  if (Array.isArray(value)) return value;
-  return { ...(value as Record<string, unknown>) };
+/**
+ * A copy of `value` as the cassette file will hold it, sharing nothing with the
+ * original.
+ */
+function snapshot<T>(value: T): T {
+  if (value === undefined) return value;
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+/**
+ * Questions as sent to the HTTP API.
+ *
+ * `Choice`/`Score`/`Noul` objects may carry their type only in the class name,
+ * so it is written out here. A question built from an object then matches a
+ * recording of the same question written as a literal.
+ */
+function plainQuestions(questions: Record<string, unknown>): Record<string, unknown> {
+  canonicalJson(questions); // Rejects NaN, which JSON.stringify would turn into null.
+  const out: Record<string, unknown> = {};
+  for (const [qid, question] of Object.entries(questions)) {
+    const copy = snapshot(question);
+    const isPlain = Object.getPrototypeOf(question ?? {}) === Object.prototype;
+    out[qid] = isPlain || !copy || typeof copy !== "object" || "type" in copy
+      ? copy
+      : { ...copy, type: normalizeQuestion(qid, question).type };
+  }
+  return out;
+}
+
+function plainState(state: unknown): unknown {
+  if (state !== undefined) canonicalJson(state);
+  return snapshot(state);
 }
 
 function responseToParts(response: unknown): {
@@ -45,14 +76,11 @@ function responseToParts(response: unknown): {
   usage: Record<string, unknown> | null;
 } {
   const obj = (response ?? {}) as Record<string, unknown>;
-  const answers = (obj["answers"] ?? {}) as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
-  for (const [qid, a] of Object.entries(answers)) out[qid] = plain(a);
   const usage = obj["usage"];
   return {
     model: String(obj["model"] ?? ""),
-    answers: out,
-    usage: usage === undefined || usage === null ? null : (plain(usage) as Record<string, unknown>),
+    answers: snapshot(obj["answers"] ?? {}) as Record<string, unknown>,
+    usage: snapshot(usage ?? null) as Record<string, unknown> | null,
   };
 }
 
@@ -65,8 +93,9 @@ export class ReplayedResponse {
 
   constructor(record: JevlRecord) {
     this.model = record.model;
-    this.answers = record.answers as Record<string, Record<string, unknown>>;
-    this.usage = record.usage;
+    // Copies, so a test that edits an answer does not change the next replay.
+    this.answers = snapshot(record.answers) as Record<string, Record<string, unknown>>;
+    this.usage = snapshot(record.usage);
     this.id = record.id;
   }
 }
@@ -132,17 +161,20 @@ export class Cassette {
   }
 
   /**
-   * Entries on the cassette that no test asked for.
+   * Entries on the cassette that were neither replayed nor recorded in this run.
    *
    * Usually means a test was deleted or a question reworded, leaving a stale
    * recording that will quietly rot.
    */
   get unplayed(): string[] {
-    return [...this.entries.keys()].filter((k) => !this.played.includes(k)).sort();
+    const seen = new Set([...this.played, ...this.recorded]);
+    return [...this.entries.keys()].filter((k) => !seen.has(k)).sort();
   }
 
   contains(state: unknown, questions: Record<string, unknown>, model?: string): boolean {
-    return this.entries.has(recordId(model ?? this.model, state, questions));
+    return this.entries.has(
+      recordId(model ?? this.model, plainState(state), plainQuestions(questions)),
+    );
   }
 
   /**
@@ -163,7 +195,18 @@ export class Cassette {
       return this.callThrough(state, questions, { ...rest, model });
     }
 
-    const key = recordId(model, state, questions);
+    if (rest["assets"] !== undefined) {
+      throw new TypeError(
+        "assets change the answer but are not part of a .jevl record, so a cassette would " +
+          'replay the wrong one. Use mode "passthrough".',
+      );
+    }
+
+    // Copied before the call, so the record holds what was asked even if the
+    // client or the test changes these objects afterwards.
+    const sentState = plainState(state);
+    const sentQuestions = plainQuestions(questions);
+    const key = recordId(model, sentState, sentQuestions);
 
     if (this.mode !== "record") {
       const hit = this.entries.get(key);
@@ -186,12 +229,13 @@ export class Cassette {
     const { model: actualModel, answers, usage } = responseToParts(response);
     const record = new JevlRecord({
       model: actualModel || model,
-      state,
-      questions,
+      state: sentState,
+      questions: sentQuestions,
       answers,
       usage,
       meta: { requested_model: model },
     });
+    mkdirSync(dirname(this.path), { recursive: true });
     appendRecord(this.path, record);
     this.entries.set(key, record);
     this.recorded.push(key);

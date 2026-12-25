@@ -9,20 +9,21 @@ reports them together.
 > Unofficial and unaffiliated with TypeSafe.
 
 ```bash
-pip install jevkit-bench
+npm install jevkit-bench
 ```
 
 ## Use
 
-```python
-from jevkit_core import read_records
-from jevkit_bench import compare_suites, score_records
+```ts
+import { readRecords } from "jevkit-core";
+import { compareSuites, scoreRecords } from "jevkit-bench";
 
-suite = score_records(read_records("suite.jevl"))
-print(suite.summary())
+const suite = scoreRecords(readRecords("suite.jevl"));
+console.log(suite.summary());
 
-for failure in suite.failures()[:5]:
-    print(failure.question_id, failure.predicted, "should be", failure.label)
+for (const failure of suite.failures().slice(0, 5)) {
+  console.log(failure.questionId, failure.predicted, "should be", failure.label);
+}
 ```
 
 `failures()` sorts by probability descending, so the most confident wrong answers
@@ -32,10 +33,10 @@ rewriting.
 
 ## Comparing runs
 
-```python
-comparison = compare_suites(baseline, candidate)
-print(comparison.summary())
-print(comparison.regressions)   # right before, wrong now
+```ts
+const comparison = compareSuites(baseline, candidate);
+console.log(comparison.summary());
+console.log(comparison.regressions);   // right before, wrong now
 ```
 
 Aggregate accuracy can hold perfectly steady while the set of things you get
@@ -46,11 +47,11 @@ rather than netted off.
 ## CLI
 
 ```bash
-jevkit-bench suite.jevl
-jevkit-bench suite.jevl --baseline last-week.jevl
-jevkit-bench suite.jevl --min-accuracy 0.90              # CI gate
-jevkit-bench suite.jevl --baseline last-week.jevl --max-regressions 0
-jevkit-bench suite.jevl --show-failures 10
+npx jevkit-bench suite.jevl
+npx jevkit-bench suite.jevl --baseline last-week.jevl
+npx jevkit-bench suite.jevl --min-accuracy 0.90              # CI gate
+npx jevkit-bench suite.jevl --baseline last-week.jevl --max-regressions 0
+npx jevkit-bench suite.jevl --show-failures 10
 ```
 
 ## Cost

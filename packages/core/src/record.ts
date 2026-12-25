@@ -1,6 +1,8 @@
 /** Reading and writing `.jevl` records. See docs/specs/record-format-v1.md. */
 
-import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  closeSync, fstatSync, openSync, readFileSync, readSync, writeFileSync,
+} from "node:fs";
 
 import { recordId, requestId } from "./canonical.js";
 
@@ -90,7 +92,7 @@ export class Record {
     if (Object.keys(this.meta).length) out["meta"] = { ...this.meta };
     // Unknown keys survive a read/write round trip.
     for (const [k, v] of Object.entries(this.extra)) {
-      if (!(k in out)) out[k] = v;
+      if (!Object.prototype.hasOwnProperty.call(out, k)) out[k] = v;
     }
     return out;
   }
@@ -117,6 +119,9 @@ export class Record {
           `(v${FORMAT_VERSION}). Upgrade jevkit-core rather than guessing.`,
       );
     }
+    if (version < 1) {
+      throw new RecordFormatError(`${where}: 'v' must be at least 1, got ${version}`);
+    }
 
     const missing = REQUIRED.filter((k) => !(k in obj));
     if (missing.length) {
@@ -126,6 +131,16 @@ export class Record {
     const request = obj["request"];
     if (!request || typeof request !== "object" || !("questions" in request)) {
       throw new RecordFormatError(`${where}: 'request' must be an object with 'questions'`);
+    }
+    const isObject = (v: unknown) => v !== null && typeof v === "object" && !Array.isArray(v);
+    if (!isObject((request as Dict)["questions"])) {
+      throw new RecordFormatError(`${where}: 'questions' must be an object`);
+    }
+    if (!isObject(obj["answers"])) {
+      throw new RecordFormatError(`${where}: 'answers' must be an object`);
+    }
+    if (obj["label"] !== undefined && obj["label"] !== null && !isObject(obj["label"])) {
+      throw new RecordFormatError(`${where}: 'label' must be an object keyed by question id`);
     }
     const req = request as { state?: unknown; questions: Dict };
 
@@ -192,7 +207,20 @@ export function writeRecords(path: string, records: Iterable<Record>): number {
 }
 
 export function appendRecord(path: string, record: Record): void {
-  appendFileSync(path, JSON.stringify(record.toJSON()) + "\n", "utf8");
+  let line = JSON.stringify(record.toJSON()) + "\n";
+  const fd = openSync(path, "a+");
+  try {
+    // A file that lost its final newline would otherwise glue two records into
+    // one unreadable line.
+    const { size } = fstatSync(fd);
+    const last = Buffer.alloc(1);
+    if (size > 0 && readSync(fd, last, 0, 1, size - 1) === 1 && last[0] !== 0x0a) {
+      line = "\n" + line;
+    }
+    writeFileSync(fd, line, "utf8");
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /**

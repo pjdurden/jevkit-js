@@ -61,6 +61,33 @@ export function main(argv: string[] = process.argv.slice(2)): number {
     }
   }
 
+  for (const [flag, value] of Object.entries({
+    "--bins": bins,
+    "--target-accuracy": targetAccuracy,
+    "--min-coverage": minCoverage,
+    "--max-ece": maxEce,
+  })) {
+    // NaN compares false with everything, so a typo would switch the gate off.
+    if (value !== null && Number.isNaN(value)) {
+      console.error(`jevkit-calibrate: ${flag} expects a number`);
+      return EXIT_USAGE;
+    }
+  }
+
+  if (!Number.isInteger(bins) || bins < 1) {
+    console.error("jevkit-calibrate: --bins must be a whole number of at least 1");
+    return EXIT_USAGE;
+  }
+  for (const [flag, value] of Object.entries({
+    "--target-accuracy": targetAccuracy,
+    "--min-coverage": minCoverage,
+  })) {
+    if (value !== null && !(value >= 0 && value <= 1)) {
+      console.error(`jevkit-calibrate: ${flag} must be between 0 and 1`);
+      return EXIT_USAGE;
+    }
+  }
+
   if (!files.length) { console.error(USAGE); return EXIT_USAGE; }
 
   const records: JevlRecord[] = [];
@@ -72,10 +99,16 @@ export function main(argv: string[] = process.argv.slice(2)): number {
     return EXIT_USAGE;
   }
 
-  const observations = observationsFromRecords(records, {
-    questionIds: questions.length ? questions : undefined,
-    useConfidence,
-  });
+  let observations: ReturnType<typeof observationsFromRecords>;
+  try {
+    observations = observationsFromRecords(records, {
+      questionIds: questions.length ? questions : undefined,
+      useConfidence,
+    });
+  } catch (err) {
+    console.error(`jevkit-calibrate: ${(err as Error).message}`);
+    return EXIT_USAGE;
+  }
   if (!observations.length) {
     console.error(
       "jevkit-calibrate: no labeled observations found. Records need a 'label' object " +

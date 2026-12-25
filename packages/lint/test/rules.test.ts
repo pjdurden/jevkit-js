@@ -220,3 +220,14 @@ it("has a test for every registered code", () => {
     expect(source, `${code} has no test`).toContain(code);
   }
 });
+
+it("JEV007 matches whole words only", () => {
+  for (const [yes, no] of [
+    ["Customer knows the order number", "Customer does not know it"],
+    ["The note mentions a refund", "The note does not mention one"],
+    ["A refund is noted", "A refund is not present"],
+  ]) {
+    expect(codes({ q: noul("Refund requested", { criteria: { true: yes, false: no } }) }))
+      .not.toContain("JEV007");
+  }
+});
